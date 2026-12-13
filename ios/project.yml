@@ -43,7 +43,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
         # L'adresse du serveur, remplacée par la variable CINESHUFFLE_API_URL du dépôt.
-        CINESHUFFLE_API_URL: https://cineshuffle.herokuapp.com
+        CINESHUFFLE_API_URL: https://cineshuffle-z9ax.onrender.com
   CineShuffleTests:
     type: bundle.unit-test
     platform: iOS

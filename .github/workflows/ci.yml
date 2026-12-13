@@ -1,6 +1,6 @@
 # Teste chaque push. Quand tout est vert, la branche est fusionnée automatiquement
 # dans master (sauf master elle-même et les branches wip/...), puis master est
-# déployée : Heroku (heroku.yml), GitHub Pages (pages.yml) et l'app iOS (ios.yml).
+# déployée : Render (tout seul), GitHub Pages (pages.yml) et l'app iOS (ios.yml).
 
 name: CI
 
@@ -90,10 +90,10 @@ jobs:
           git push origin HEAD:master
           echo "::notice title=Fusion automatique::$BRANCH fusionnée dans master"
       # Un push fait par un workflow ne lance aucun autre workflow : on les lance ici.
-      - name: Déployer master (Heroku, GitHub Pages, iOS)
+      - name: Déployer master (GitHub Pages, iOS ; Render se redéploie seul)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for workflow in heroku.yml pages.yml ios.yml; do
+          for workflow in pages.yml ios.yml; do
             gh workflow run "$workflow" --ref master --repo "$GITHUB_REPOSITORY"
           done
