@@ -7,8 +7,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::pages::{PAGES, not_found_page};
-use super::{app, set_static, source};
+use paquets::active::pwa::version;
+
+use super::pages::{OFFLINE, PAGES, not_found_page};
+use super::{app, pwa, set_static, source};
 
 /// Le nombre de titres gardés par plateforme et par format dans l'instantané d'un site
 /// statique (les plus connus, avec résumé et affiche).
@@ -42,17 +44,20 @@ pub async fn export(out: &Path, base: &str, site_url: Option<String>) -> io::Res
     let client = app.test().await;
 
     let mut written = 0;
+    // L'empreinte de tout ce qui est publié, qui nomme le cache du service worker.
+    let mut fingerprint = Vec::new();
     let mut write = |path: &str, bytes: &[u8]| -> io::Result<()> {
         let file = out.join(path.trim_start_matches('/'));
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(file, bytes)?;
+        fingerprint.push(version([path.as_bytes(), bytes]));
         written += 1;
         Ok(())
     };
 
-    for page in PAGES {
+    for page in PAGES.into_iter().chain([OFFLINE]) {
         let res = client.get(page).await;
         if res.status() != 200 {
             return Err(io::Error::other(format!("GET {page} : {}", res.status())));
@@ -70,13 +75,7 @@ pub async fn export(out: &Path, base: &str, site_url: Option<String>) -> io::Res
             .map_err(io::Error::other)?
             .as_bytes(),
     )?;
-    for file in ["/manifest.webmanifest", "/sw.js"] {
-        let res = client.get(file).await;
-        if res.status() != 200 {
-            return Err(io::Error::other(format!("GET {file} : {}", res.status())));
-        }
-        write(file, with_base_everywhere(&res.text(), &base).as_bytes())?;
-    }
+    write("/manifest.webmanifest", pwa::manifest().as_bytes())?;
     for file in ["/sitemap.xml", "/robots.txt"] {
         let body = client.get(file).await.text();
         // Pas d'API sur un hébergement statique.
@@ -99,30 +98,15 @@ pub async fn export(out: &Path, base: &str, site_url: Option<String>) -> io::Res
     write("/api/titles.json", super::api::catalog_json().as_bytes())?;
     // Les fichiers sont servis tels quels : pas de Jekyll sur GitHub Pages.
     write(".nojekyll", b"")?;
-    Ok(written)
+    // Le service worker en dernier : son cache porte l'empreinte de tout le reste.
+    std::fs::write(out.join("sw.js"), pwa::worker(&version(&fingerprint)))?;
+    Ok(written + 1)
 }
 
-/// Les adresses que Paquets écrit lui-même (le chargeur des îlots, la PWA) ne
-/// connaissent pas le préfixe : elles le reçoivent ici. Les liens du site l'ont déjà.
+/// Les adresses que Paquets écrit lui-même (le chargeur des îlots) ne connaissent pas le
+/// préfixe : elles le reçoivent ici. Les liens du site l'ont déjà.
 pub fn with_base(html: &str, base: &str) -> String {
-    if base.is_empty() {
-        return html.to_owned();
-    }
     html.replace("\"/pkg/", &format!("\"{base}/pkg/"))
-        .replace(
-            "\"/manifest.webmanifest\"",
-            &format!("\"{base}/manifest.webmanifest\""),
-        )
-        .replace("\"/sw.js\"", &format!("\"{base}/sw.js\""))
-        .replace("'/sw.js'", &format!("'{base}/sw.js'"))
-}
-
-/// Toutes les adresses absolues (`"/…"`) d'un fichier JSON ou JavaScript, derrière `base`.
-pub fn with_base_everywhere(text: &str, base: &str) -> String {
-    if base.is_empty() {
-        return text.to_owned();
-    }
-    text.replace("\"/", &format!("\"{base}/"))
 }
 
 /// Tous les fichiers sous `dir`.

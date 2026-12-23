@@ -7,7 +7,7 @@ use cineshuffle::{PickerProps, TasteProps, local_picks, poster};
 use paquets::prelude::*;
 
 use super::api::today_seed;
-use super::{THEME_COLOR, absolute, api_base, is_static, link, pool_url, source};
+use super::{absolute, api_base, is_static, link, pool_url, pwa, source};
 
 /// D'où viennent les données (et leurs licences).
 pub const ATTRIBUTION: &str = "Catalogue : Wikidata (licence CC0), titres associés à chaque plateforme (originaux \
@@ -37,10 +37,9 @@ pub const REPOSITORY: &str = "https://github.com/maxlestage/CineShuffle";
 /// Le logo : une bobine de film.
 const LOGO: &str = r##"<svg class="logo-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4d6d"/><stop offset=".5" stop-color="#a855f7"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><circle cx="24" cy="24" r="21" fill="url(#lg)"/><circle cx="24" cy="24" r="5" fill="#0b0b14"/><circle cx="24" cy="11.5" r="4.6" fill="#0b0b14"/><circle cx="24" cy="36.5" r="4.6" fill="#0b0b14"/><circle cx="11.5" cy="24" r="4.6" fill="#0b0b14"/><circle cx="36.5" cy="24" r="4.6" fill="#0b0b14"/></svg>"##;
 
-const ICON_GITHUB: &str = r#"<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>"#;
 const ICON_APPLE: &str = r#"<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16.37 12.62c-.03-2.6 2.12-3.85 2.22-3.91-1.21-1.77-3.09-2.01-3.76-2.04-1.6-.16-3.12.94-3.93.94-.81 0-2.06-.92-3.39-.89-1.74.03-3.35 1.01-4.25 2.57-1.81 3.14-.46 7.79 1.3 10.34.86 1.25 1.89 2.65 3.24 2.6 1.3-.05 1.79-.84 3.36-.84 1.57 0 2.01.84 3.38.81 1.4-.02 2.29-1.27 3.14-2.53.99-1.45 1.4-2.85 1.42-2.92-.03-.01-2.72-1.04-2.73-4.13ZM13.8 4.97c.72-.87 1.2-2.07 1.07-3.27-1.03.04-2.28.69-3.02 1.55-.66.77-1.24 2-1.09 3.18 1.15.09 2.32-.58 3.04-1.46Z"/></svg>"#;
 const ICON_PHONE: &str = r#"<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM11 18.5h2"/></svg>"#;
-const ICON_UP: &str = r#"<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></svg>"#;
+const ICON_UP: &str = r#"<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>"#;
 
 /// Le logo et le nom.
 fn brand() -> Element {
@@ -122,23 +121,26 @@ fn site_footer(suggestions: Vec<Suggestion>) -> Element {
         pool: pool_url(),
     })
     .unwrap_or_else(|_| "{}".into());
-    let mut app_links = vec![
-        (link("/application-ios/"), "Application iOS", false),
+    let mut resources = vec![
+        (REPOSITORY.to_owned(), "Code source", true),
+        (format!("{REPOSITORY}/issues"), "Signaler un problème", true),
+        (format!("{REPOSITORY}/commits/master"), "Nouveautés", true),
         (
-            link("/a-propos/#installer"),
-            "Installer sur l'écran d'accueil",
-            false,
+            format!("{REPOSITORY}/tree/master/ios"),
+            "Code de l'app iOS",
+            true,
         ),
+        (
+            "https://github.com/maxlestage/Paquets".to_owned(),
+            "Fait avec Paquets",
+            true,
+        ),
+        (link("/sitemap.xml"), "Plan du site", false),
     ];
     if !is_static() {
-        app_links.push((link("/api/status"), "API JSON", false));
-        app_links.push((link("/health"), "État du service", false));
+        resources.push((link("/api/status"), "API JSON", false));
+        resources.push((link("/health"), "État du service", false));
     }
-    app_links.push((
-        format!("{REPOSITORY}/tree/master/ios"),
-        "Code de l'app iOS",
-        true,
-    ));
 
     footer()
         .class("site-footer")
@@ -178,115 +180,146 @@ fn site_footer(suggestions: Vec<Suggestion>) -> Element {
                                      Prime Video, Disney+ et HBO Max, vos votes, et des suggestions selon vos goûts.",
                                 ))
                                 .child(
-                                    div()
-                                        .class("store-badges")
+                                    ul().class("footer-platforms")
+                                        .attr("aria-label", "Le catalogue par plateforme")
+                                        .children(Platform::ALL.into_iter().map(|p| {
+                                            li().child(
+                                                a().href(catalogue_link(p)).text(p.label()),
+                                            )
+                                        })),
+                                )
+                                .child(
+                                    a().class("store-badge")
+                                        .href(link("/application-ios/"))
+                                        .child(span().class("badge-icon").html(ICON_APPLE))
                                         .child(
-                                            a().class("store-badge")
-                                                .href(link("/application-ios/"))
-                                                .child(span().class("badge-icon").html(ICON_APPLE))
-                                                .child(
-                                                    span()
-                                                        .child(small().text("Bientôt sur"))
-                                                        .child(strong().text("iPhone")),
-                                                ),
-                                        )
-                                        .child(
-                                            a().class("store-badge")
-                                                .href(link("/a-propos/#installer"))
-                                                .child(span().class("badge-icon").html(ICON_PHONE))
-                                                .child(
-                                                    span()
-                                                        .child(small().text("Installer la"))
-                                                        .child(strong().text("Web app")),
-                                                ),
+                                            span()
+                                                .child(small().text("Bientôt sur"))
+                                                .child(strong().text("iPhone")),
                                         ),
                                 ),
                         )
                         .child(footer_column(
-                            "Découvrir",
+                            "Le produit",
                             vec![
                                 (link("/#selection"), "Sélection du jour", false),
+                                (link("/#gouts"), "Mes suggestions", false),
                                 (link("/catalogue/"), "Tout le catalogue", false),
-                                (catalogue_link(Platform::Netflix), "Netflix", false),
-                                (catalogue_link(Platform::PrimeVideo), "Prime Video", false),
-                                (catalogue_link(Platform::DisneyPlus), "Disney+", false),
-                                (catalogue_link(Platform::HboMax), "HBO Max", false),
-                            ],
-                        ))
-                        .child(footer_column("Application", app_links))
-                        .child(footer_column(
-                            "CineShuffle",
-                            vec![
+                                (link("/application-ios/"), "Application iOS", false),
                                 (link("/a-propos/"), "Notre démarche", false),
                                 (link("/a-propos/#comment"), "Comment ça marche", false),
-                                (link("/accessibilite/"), "Accessibilité", false),
-                                (REPOSITORY.to_owned(), "Code source", true),
-                                (
-                                    "https://github.com/maxlestage/Paquets".to_owned(),
-                                    "Fait avec Paquets",
-                                    true,
-                                ),
                             ],
                         ))
+                        .child(footer_column("Ressources", resources))
                         .child(footer_column(
-                            "Légal",
+                            "Du même auteur",
+                            SAME_AUTHOR
+                                .into_iter()
+                                .map(|name| {
+                                    (format!("https://maxlestage.github.io/{name}/"), name, false)
+                                })
+                                .collect(),
+                        ))
+                        .child(footer_column(
+                            "Informations légales",
                             vec![
                                 (link("/mentions-legales/"), "Mentions légales", false),
                                 (link("/confidentialite/"), "Confidentialité", false),
                                 (link("/confidentialite/#cookies"), "Cookies : aucun", false),
-                                (format!("{REPOSITORY}/issues"), "Signaler un problème", true),
+                                (link("/accessibilite/"), "Accessibilité", false),
+                                (link("/mentions-legales/#licence"), "Licence", false),
                             ],
                         )),
                 )
                 .child(
                     div()
-                        .class("footer-bottom")
+                        .class("footer-more")
+                        .child(footer_install())
+                        .child(footer_credits()),
+                )
+                .child(
+                    div()
+                        .class("footer-end")
                         .child(
-                            div()
-                                .class("fine-print")
-                                .child(
-                                    div()
-                                        .class("data-credits")
-                                        .child(
-                                            a().href("https://www.wikidata.org/")
-                                                .attr("rel", "noopener")
-                                                .attr("target", "_blank")
-                                                .text("Wikidata"),
-                                        )
-                                        .child(
-                                            a().href("https://fr.wikipedia.org/")
-                                                .attr("rel", "noopener")
-                                                .attr("target", "_blank")
-                                                .text("Wikipédia"),
-                                        ),
-                                )
-                                .child(p().text(ATTRIBUTION))
-                                .child(p().text(
-                                    "© 2026 CineShuffle · Disponibilités en France, à titre indicatif. Netflix, Prime Video, \
-                                     Disney+ et HBO Max sont des marques de leurs propriétaires respectifs ; CineShuffle n'est \
-                                     affilié à aucune d'elles.",
-                                )),
+                            p().class("copyright")
+                                .text("© 2026 Maxime Nathan Lestage. Tous droits réservés."),
                         )
                         .child(
-                            div()
-                                .class("footer-actions")
-                                .child(
-                                    a().class("icon-link")
-                                        .href(REPOSITORY)
-                                        .attr("rel", "noopener")
-                                        .attr("target", "_blank")
-                                        .attr("aria-label", "CineShuffle sur GitHub")
-                                        .html(ICON_GITHUB),
-                                )
-                                .child(
-                                    a().class("icon-link")
-                                        .href("#haut")
-                                        .attr("aria-label", "Revenir en haut de la page")
-                                        .html(ICON_UP),
-                                ),
+                            a().class("to-top")
+                                .href("#haut")
+                                .attr("aria-label", "Retour en haut de la page")
+                                .html(ICON_UP),
+                        )
+                        .child(p().class("notice").text(
+                            "CineShuffle est un projet indépendant, sans lien avec Netflix, Prime Video ou Disney+. \
+                             Les noms et marques cités appartiennent à leurs propriétaires.",
+                        ))
+                        .child(span().class("dash").attr("aria-hidden", "true"))
+                        .child(
+                            p().class("signature").child(
+                                strong().text("Conçu et développé par Maxime Nathan Lestage"),
+                            ),
                         ),
                 ),
         )
+}
+
+/// Les autres projets de l'auteur, publiés à côté de celui-ci.
+const SAME_AUTHOR: [&str; 7] = [
+    "Rythme", "Facile", "FERRO", "RYVEX", "VYRON", "HOSTRIX", "RUNIX",
+];
+
+/// Comment installer l'application, appareil par appareil.
+const INSTALL_STEPS: [(&str, &str); 3] = [
+    (
+        "iPhone et iPad",
+        "dans Safari, touchez Partager, puis « Sur l'écran d'accueil ».",
+    ),
+    (
+        "Android",
+        "dans Chrome, ouvrez le menu ⋮, puis « Installer l'application ».",
+    ),
+    (
+        "Ordinateur",
+        "dans Chrome ou Edge, cliquez sur l'icône d'installation de la barre d'adresse.",
+    ),
+];
+
+/// Installer l'application : la marche à suivre, sans script. Masquée dans l'application
+/// installée.
+fn footer_install() -> Element {
+    details()
+        .class("footer-install")
+        .child(
+            summary()
+                .child(span().class("badge-icon").html(ICON_PHONE))
+                .child(span().text("Installer l'application")),
+        )
+        .child(
+            ul().children(INSTALL_STEPS.into_iter().map(|(device, steps)| {
+                li().child(strong().text(format!("{device} :")))
+                    .child(text(format!(" {steps}")))
+            })),
+        )
+}
+
+/// D'où viennent les données.
+fn footer_credits() -> Element {
+    let source = |href: &'static str, name: &'static str| {
+        a().href(href)
+            .attr("rel", "noopener")
+            .attr("target", "_blank")
+            .text(name)
+    };
+    div()
+        .class("fine-print")
+        .child(
+            div()
+                .class("data-credits")
+                .child(source("https://www.wikidata.org/", "Wikidata"))
+                .child(source("https://fr.wikipedia.org/", "Wikipédia")),
+        )
+        .child(p().text(ATTRIBUTION))
 }
 
 /// Les suggestions de départ du pied de page (à calculer avant de construire la page :
@@ -325,7 +358,8 @@ pub fn layout(
         .plain()
         .style(STYLE)
         .head(format!(
-            r#"<meta name="theme-color" content="{THEME_COLOR}"/><meta name="color-scheme" content="dark light"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="CineShuffle"/><link rel="icon" href="{}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{}"/>"#,
+            r#"{}<meta name="color-scheme" content="dark light"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="apple-mobile-web-app-title" content="CineShuffle"/><link rel="icon" href="{}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{}"/>"#,
+            pwa::head_tags(),
             link("/favicon.svg"),
             link("/icons/apple-touch-icon.png"),
         ))
@@ -848,17 +882,17 @@ pub async fn about(_req: Request) -> Page {
             ),
             h2().id("installer").text("Installer l'application"),
             ul().class("list")
-                .child(li().text("iPhone et iPad : dans Safari, touchez Partager, puis « Sur l'écran d'accueil »."))
-                .child(li().text("Android : dans Chrome, ouvrez le menu ⋮, puis « Installer l'application »."))
-                .child(li().text("Ordinateur : l'icône d'installation apparaît dans la barre d'adresse.")),
+                .children(INSTALL_STEPS.into_iter().map(|(device, steps)| {
+                    li().text(format!("{device} : {steps}"))
+                })),
             p().text("Une fois installée, CineShuffle s'ouvre en plein écran et fonctionne même sans réseau."),
             h2().text("Technique"),
             p().text(
                 "Le site est écrit en Rust avec le framework Paquets : les pages sont rendues par le serveur, \
                  et les parties interactives sont des îlots compilés en WebAssembly. Les films et séries viennent \
                  de Wikidata (tous les titres associés à chaque plateforme), les résumés et les affiches de \
-                 Wikipédia : des données libres, sans clé ni compte. Il est déployé sur Heroku et en version \
-                 statique sur GitHub Pages.",
+                 Wikipédia : des données libres, sans clé ni compte. Il est publié en version statique sur \
+                 GitHub Pages.",
             ),
         ],
     );
@@ -888,11 +922,17 @@ pub async fn legal(_req: Request) -> Page {
                 )
                 .child(text(".")),
             h2().text("Hébergement"),
-            p().text("Le site est hébergé par Salesforce, Inc. (Heroku), 415 Mission Street, San Francisco, CA 94105, États-Unis, et en version statique par GitHub, Inc. (GitHub Pages), 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis."),
+            p().text("Le site est hébergé par GitHub Pages : GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis."),
             h2().text("Propriété intellectuelle"),
             p().text(
                 "Netflix, Prime Video, Disney+ et HBO Max sont des marques de leurs propriétaires respectifs. CineShuffle n'est ni \
                  affilié, ni approuvé, ni sponsorisé par ces services.",
+            ),
+            h2().id("licence").text("Licence"),
+            p().text(
+                "Le code, les textes et le logo de CineShuffle : © 2026 Maxime Nathan Lestage, tous droits réservés. \
+                 Le code est publié sur GitHub, où chacun peut le lire. Il ne peut être ni copié ni réutilisé sans \
+                 l'autorisation écrite de l'auteur.",
             ),
             h2().text("Données des films et séries"),
             p().text(ATTRIBUTION),
@@ -925,10 +965,30 @@ pub async fn privacy(_req: Request) -> Page {
                  dans le stockage local de votre navigateur (localStorage). Le bouton « Réinitialiser mes goûts » \
                  les efface.",
             ),
-            h2().text("Ce qui est envoyé au serveur"),
             p().text(
-                "Sur le site hébergé, chaque vote est compté de façon anonyme (un compteur par titre, sans \
-                 identifiant), et les titres proposés sont enregistrés sans aucune information sur vous.",
+                "Pour s'ouvrir sans réseau, le site garde aussi une copie de ses pages, de ses images et de sa liste \
+                 de titres (service worker). Effacer les données du site dans votre navigateur la supprime.",
+            ),
+            h2().text("Ce qui est envoyé"),
+            p().text(if api_base().is_some() {
+                "Chaque vote est compté de façon anonyme (un compteur par titre, sans identifiant), et les titres \
+                 proposés sont enregistrés sans aucune information sur vous. Vos goûts sont envoyés le temps de \
+                 calculer vos suggestions, sans être gardés."
+            } else {
+                "Rien : cette version du site n'a pas de serveur. Vos votes et les titres que vous proposez ne \
+                 quittent pas votre appareil."
+            }),
+            h2().id("application").text("L'application iPhone"),
+            p().text(
+                "Elle garde vos goûts sur l'iPhone. Quand un serveur est indiqué dans ses réglages, elle lui envoie vos \
+                 votes et les titres que vous proposez, sans identifiant, et vos goûts le temps de calculer vos \
+                 suggestions. Sans serveur, rien n'est envoyé.",
+            ),
+            h2().text("Les autres sites contactés"),
+            p().text(
+                "Les pages sont hébergées par GitHub, et les affiches viennent directement de Wikimedia \
+                 (wikimedia.org), l'hébergeur des images de Wikipédia. Comme tout site web, ils reçoivent votre \
+                 adresse IP et le type de votre navigateur.",
             ),
             h2().id("cookies").text("Cookies"),
             p().text("Aucun cookie, aucune mesure d'audience, aucune publicité."),
@@ -1004,6 +1064,47 @@ pub async fn not_found_page() -> Page {
         suggestions,
     )
     .status(404)
+}
+
+/// L'adresse de la page que montre le service worker sans réseau.
+pub const OFFLINE: &str = "/hors-ligne/";
+
+/// `GET /hors-ligne/` : la page de secours, quand le réseau manque et que la page
+/// demandée n'a jamais été vue.
+pub async fn offline(_req: Request) -> Page {
+    let suggestions = footer_suggestions().await;
+    let content = section().class("section page-top not-found").child(
+        div()
+            .class("container prose center")
+            .child(
+                p().class("big-emoji")
+                    .attr("aria-hidden", "true")
+                    .text("🎞️"),
+            )
+            .child(h1().text("Pas de réseau"))
+            .child(p().class("muted").text(
+                "Cette page n'a pas encore été gardée sur votre appareil. La sélection du jour, elle, s'ouvre \
+                 sans réseau.",
+            ))
+            .child(
+                div()
+                    .class("offline-actions")
+                    .child(a().class("btn btn-primary").href("").text("Réessayer"))
+                    .child(
+                        a().class("btn btn-ghost")
+                            .href(link("/"))
+                            .text("Retour à l'accueil"),
+                    ),
+            ),
+    );
+    layout(
+        "Pas de réseau",
+        "La page demandée n'est pas disponible sans réseau.",
+        OFFLINE,
+        content,
+        suggestions,
+    )
+    .seo(Seo::new().noindex(true))
 }
 
 /// Toutes les adresses qui n'existent pas.

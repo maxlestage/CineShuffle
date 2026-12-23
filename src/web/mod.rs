@@ -3,6 +3,7 @@
 pub mod api;
 pub mod export;
 pub mod pages;
+pub mod pwa;
 pub mod source;
 pub mod wiki;
 
@@ -82,27 +83,6 @@ fn configure_site_url() {
     }
 }
 
-/// La couleur du thème (barre d'état, PWA).
-pub const THEME_COLOR: &str = "#0b0b14";
-
-/// Le manifeste de l'application installable.
-fn pwa() -> Pwa {
-    Pwa::new("CineShuffle")
-        .short_name("CineShuffle")
-        .description("5 films et séries au hasard sur Netflix, Prime Video, Disney+ et HBO Max, vos votes et des suggestions selon vos goûts.")
-        .lang("fr")
-        .start_url("/")
-        .scope("/")
-        .display("standalone")
-        .orientation("portrait")
-        .theme_color(THEME_COLOR)
-        .background_color(THEME_COLOR)
-        .categories(["entertainment", "lifestyle"])
-        .icon("/icons/icon-192.png", "192x192", "image/png")
-        .icon("/icons/icon-512.png", "512x512", "image/png")
-        .maskable_icon("/icons/icon-maskable-512.png", "512x512", "image/png")
-}
-
 /// L'application complète.
 pub fn app() -> App {
     configure_site_url();
@@ -144,6 +124,7 @@ pub fn app() -> App {
     app.get("/mentions-legales/", pages::legal);
     app.get("/confidentialite/", pages::privacy);
     app.get("/accessibilite/", pages::accessibility);
+    app.get(pages::OFFLINE, pages::offline);
     app.get("/sitemap.xml", pages::sitemap);
     app.get("/robots.txt", pages::robots);
 
@@ -158,7 +139,7 @@ pub fn app() -> App {
     app.post("/api/proposals", api::propose);
 
     app.health("/health");
-    app.pwa(pwa());
+    pwa::routes(&mut app);
     app.fallback(pages::not_found);
     app
 }
@@ -178,6 +159,7 @@ mod tests {
             "/mentions-legales/",
             "/confidentialite/",
             "/accessibilite/",
+            "/hors-ligne/",
             "/sitemap.xml",
             "/robots.txt",
             "/manifest.webmanifest",
@@ -198,6 +180,69 @@ mod tests {
             missing.contains("Cette page n") && missing.contains("pas à l"),
             "{missing}"
         );
+    }
+
+    /// Le pied de page complet, sur chaque page, jusqu'à l'erreur 404.
+    #[tokio::test]
+    async fn every_page_has_the_whole_footer() {
+        let client = app().test().await;
+        for path in pages::PAGES
+            .into_iter()
+            .chain([pages::OFFLINE, "/nulle-part"])
+        {
+            let html = client.get(path).await.text().replace("&#x27;", "'");
+            let footer = &html[html.rfind("<footer").expect("un pied de page")..];
+            for text in [
+                "© 2026 Maxime Nathan Lestage. Tous droits réservés.",
+                "CineShuffle est un projet indépendant, sans lien avec Netflix, Prime Video ou Disney+.",
+                "<strong>Conçu et développé par Maxime Nathan Lestage</strong>",
+                r#"aria-label="Retour en haut de la page""#,
+                "Installer l'application",
+                "https://maxlestage.github.io/HOSTRIX/",
+                "https://github.com/maxlestage/CineShuffle/issues",
+                "/mentions-legales/#licence",
+            ] {
+                assert!(footer.contains(text), "{path} : {text}");
+            }
+            assert!(html.contains(r#"<span id="haut">"#), "{path}");
+        }
+        let legal = client.get("/mentions-legales/").await.text();
+        assert!(legal.contains(r#"id="licence""#));
+    }
+
+    #[tokio::test]
+    async fn the_app_installs_and_opens_offline() {
+        let client = app().test().await;
+        let manifest: paquets::serde_json::Value = client.get("/manifest.webmanifest").await.json();
+        assert_eq!(
+            (&manifest["id"], &manifest["scope"]),
+            (&json!("/"), &json!("/"))
+        );
+        assert_eq!(manifest["screenshots"].as_array().map(Vec::len), Some(2));
+        assert_eq!(manifest["shortcuts"].as_array().map(Vec::len), Some(3));
+        for image in manifest["icons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(manifest["screenshots"].as_array().unwrap())
+        {
+            let src = image["src"].as_str().unwrap();
+            assert!(
+                std::path::Path::new("public").join(&src[1..]).is_file(),
+                "{src}"
+            );
+        }
+        let worker = client.get("/sw.js").await.text();
+        assert!(worker.contains(r#"const PREFIX = "cineshuffle-";"#));
+        assert!(worker.contains("name.startsWith(PREFIX) && name !== CACHE"));
+        assert!(worker.contains(r#"const OFFLINE = "/hors-ligne/";"#));
+        assert!(worker.contains(r#"const NETWORK_ONLY = ["/api/","/health"];"#));
+        assert!(!worker.contains("__"), "tous les noms sont remplis");
+        // Une autre version du site, un autre cache.
+        assert_ne!(pwa::worker("a"), pwa::worker("b"));
+        let page = client.get("/hors-ligne/").await.text();
+        assert!(page.contains("Pas de réseau") && page.contains("noindex"));
+        assert!(page.contains(r#"navigator.serviceWorker.register("/sw.js")"#));
     }
 
     /// L'application iOS embarque le catalogue : il doit rester celui du serveur.
